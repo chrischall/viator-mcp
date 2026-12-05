@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import {
   loadDotenvSafely,
   readEnvVar,
-  requireEnvVar,
+  deferredEnv,
   readTtlMsEnv,
   createResponseCache,
   createApiClient,
@@ -11,7 +11,7 @@ import {
   RequestTimeoutError,
   McpToolError,
   EdgeBlockedError,
-  currentCallSignal,
+  type DeferredEnv,
   type ResponseCache,
 } from '@chrischall/mcp-utils';
 
@@ -53,32 +53,6 @@ const rateLimitError = (status: number) =>
     hint: RATE_LIMIT_HINT,
   });
 
-/**
- * The Retry-After wait, abandoned the moment the tool call is cancelled.
- *
- * The in-flight fetch already honours cancellation: mcp-utils makes the call's
- * signal ambient and createApiClient hands it to fetch. Its default sleep does
- * not, so a cancelled call would still hold for up to MAX_RETRY_AFTER_MS before
- * giving up (fleet-audit#789). Rejecting with the signal's reason ends the
- * attempt without a retry request.
- */
-function cancellableSleep(ms: number): Promise<void> {
-  const signal = currentCallSignal();
-  if (!signal) return new Promise((resolve) => setTimeout(resolve, ms));
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(signal.reason);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
 export interface ViatorClientOptions {
   /** API key; when the property is absent, read from VIATOR_API_KEY. */
   apiKey?: string;
@@ -102,23 +76,12 @@ export interface RequestOptions {
   cache?: 'dynamic' | 'static' | 'none';
 }
 
-/**
- * VIATOR_API_KEY is REQUIRED — every Partner API request carries it — so it is
- * read with requireEnvVar. The throw is caught here only to keep config
- * deferred: the server still boots and answers tools/list without a key, and
- * the actionable McpToolError surfaces on the first tool call (requireKey()).
- */
-function readRequiredKey(): string | undefined {
-  try {
-    return requireEnvVar('VIATOR_API_KEY');
-  } catch {
-    return undefined;
-  }
-}
+const KEY_MESSAGE = 'VIATOR_API_KEY environment variable is required';
+const KEY_HINT =
+  'Sign up as a Viator partner (Basic Access affiliate is free) at https://partnerresources.viator.com/ and set VIATOR_API_KEY in your MCP host env or .env.';
 
 export class ViatorClient {
-  private readonly apiKey: string | null;
-  private readonly configError: Error | null;
+  private readonly apiKey: DeferredEnv;
   private readonly baseUrl: string;
   private readonly language: string;
   private readonly fetchImpl: typeof fetch;
@@ -143,25 +106,22 @@ export class ViatorClient {
     this.cache = createResponseCache({ ttlMs: { dynamic: cacheTtlMs, static: staticCacheTtlMs }, now });
     this.baseUrl = (opts.baseUrl ?? readEnvVar('VIATOR_API_BASE_URL') ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
     this.language = opts.language ?? readEnvVar('VIATOR_LANGUAGE') ?? 'en-US';
-    // `'apiKey' in opts` (not `?? readEnvVar(...)`) so tests can force the
-    // missing-key path with an explicit undefined even when .env has a key.
-    const key = 'apiKey' in opts ? opts.apiKey : readRequiredKey();
-    if (!key) {
-      this.apiKey = null;
-      this.configError = new McpToolError('VIATOR_API_KEY environment variable is required', {
-        hint: 'Sign up as a Viator partner (Basic Access affiliate is free) at https://partnerresources.viator.com/ and set VIATOR_API_KEY in your MCP host env or .env.',
-      });
-    } else {
-      this.apiKey = key;
-      this.configError = null;
-    }
+    // VIATOR_API_KEY is REQUIRED, but deferred: the server still boots (and
+    // answers the host's install-time tools/list probe) without it, and the
+    // no_credential McpToolError surfaces on the first tool call.
+    // `'apiKey' in opts` (not `?? env`) so tests can force the missing-key path
+    // with an explicit undefined even when .env has a key.
+    this.apiKey = deferredEnv('VIATOR_API_KEY', {
+      message: KEY_MESSAGE,
+      hint: KEY_HINT,
+      ...('apiKey' in opts ? { env: { VIATOR_API_KEY: opts.apiKey } } : {}),
+    });
     this.fetchImpl = opts.fetchImpl ?? fetch;
     this.api = this.buildApi();
   }
 
   private requireKey(): string {
-    if (this.configError) throw this.configError;
-    return this.apiKey!;
+    return this.apiKey.get();
   }
 
   /** GET a JSON resource; `path` must already include any query string. */
@@ -234,7 +194,10 @@ export class ViatorClient {
       // the read error, not mcp-utils 3.0's WriteOutcomeUnknownError.
       writeOutcomeUnknown: false,
       fetchImpl: this.fetchImpl,
-      sleep: this.sleep ?? cancellableSleep,
+      // createApiClient wraps this (or its default timer) in mcp-utils'
+      // cancellableSleep, so a cancelled call abandons the Retry-After wait
+      // instead of holding for up to MAX_RETRY_AFTER_MS (fleet-audit#789).
+      ...(this.sleep ? { sleep: this.sleep } : {}),
       onUnauthorized: () => keyError(401),
       onRateLimited: ({ status, edgeBlock, method, path }) =>
         edgeBlock !== null

@@ -81,6 +81,15 @@ describe('ViatorClient', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it('reports the missing key as a no_credential McpToolError with the signup hint', async () => {
+    const client = new ViatorClient({ apiKey: '', fetchImpl: vi.fn() as unknown as typeof fetch });
+    const err = await client.get('/destinations').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(McpToolError);
+    expect((err as McpToolError).message).toBe('VIATOR_API_KEY environment variable is required');
+    expect((err as McpToolError).hint).toMatch(/partnerresources\.viator\.com/);
+    expect((err as McpToolError).kind).toBe('no_credential');
+  });
+
   it('caches identical GETs within the TTL', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(jsonRes(200, { n: 1 }));
     const client = makeClient(fetchImpl as unknown as typeof fetch);
@@ -121,7 +130,7 @@ describe('ViatorClient', () => {
   });
 
   it('retries once on 429, honoring Retry-After', async () => {
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async (_ms: number) => {});
     const fetchImpl = vi
       .fn()
       .mockResolvedValueOnce(jsonRes(429, { code: 'TOO_MANY_REQUESTS' }, { 'Retry-After': '3' }))
@@ -134,7 +143,7 @@ describe('ViatorClient', () => {
   });
 
   it('retries once on 503, honoring Retry-After', async () => {
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async (_ms: number) => {});
     const fetchImpl = vi
       .fn()
       .mockResolvedValueOnce(new Response('', { status: 503, headers: { 'Retry-After': '2' } }))
@@ -145,7 +154,7 @@ describe('ViatorClient', () => {
   });
 
   it('caps a huge Retry-After and surfaces 429 after the retry also fails', async () => {
-    const sleep = vi.fn(async () => {});
+    const sleep = vi.fn(async (_ms: number) => {});
     // A fresh Response per call — a body can only be read once.
     const fetchImpl = vi
       .fn()
@@ -218,7 +227,7 @@ describe('ViatorClient', () => {
     for (const status of [401, 403]) {
       const fetchImpl = vi.fn().mockResolvedValue(jsonRes(status, { code: 'UNAUTHORIZED' }));
       const client = makeClient(fetchImpl as unknown as typeof fetch);
-      const err = await client.get('/destinations').catch((e) => e);
+      const err = await client.get('/destinations').catch((e: unknown) => e) as any;
       expect(err).toBeInstanceOf(McpToolError);
       expect(err.message).toBe(
         `Viator Partner API returned ${status} — either VIATOR_API_KEY is invalid, or your key's access tier does not include this endpoint (this server targets the Basic Access affiliate tier).`,
@@ -231,7 +240,7 @@ describe('ViatorClient', () => {
     for (const status of [429, 503]) {
       const fetchImpl = vi.fn().mockImplementation(async () => jsonRes(status, {}));
       const client = makeClient(fetchImpl as unknown as typeof fetch);
-      const err = await client.get('/destinations').catch((e) => e);
+      const err = await client.get('/destinations').catch((e: unknown) => e) as any;
       expect(err).toBeInstanceOf(McpToolError);
       expect(err.message).toBe(`Viator Partner API rate limit: still receiving ${status} Too Many Requests after a retry.`);
       expect(fetchImpl).toHaveBeenCalledTimes(2);
@@ -241,7 +250,7 @@ describe('ViatorClient', () => {
   it('other non-2xx keep the exact formatApiError message (no retry)', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(jsonRes(400, { message: 'Invalid destination id' }));
     const client = makeClient(fetchImpl as unknown as typeof fetch);
-    const err = await client.post('/products/search?x=1', {}).catch((e) => e);
+    const err = await client.post('/products/search?x=1', {}).catch((e: unknown) => e) as any;
     expect(err).toBeInstanceOf(McpToolError);
     expect(err.message).toBe('Viator Partner API error 400 for POST /products/search?x=1: {"message":"Invalid destination id"}');
     expect(fetchImpl).toHaveBeenCalledTimes(1);
@@ -264,7 +273,7 @@ describe('ViatorClient', () => {
       .fn()
       .mockImplementation(async () => new Response(page, { status: 429, headers: { 'cf-mitigated': 'challenge' } }));
     const client = makeClient(fetchImpl as unknown as typeof fetch);
-    const err = await client.get('/destinations').catch((e) => e);
+    const err = await client.get('/destinations').catch((e: unknown) => e) as any;
     expect(err).toBeInstanceOf(EdgeBlockedError);
     expect(err.status).toBe(429);
   });
@@ -276,7 +285,7 @@ describe('ViatorClient', () => {
       .fn()
       .mockImplementation(async () => new Response(page, { status: 429, headers: { 'Content-Type': 'text/html' } }));
     const client = makeClient(fetchImpl as unknown as typeof fetch);
-    const err = await client.post('/products/search', { a: 1 }).catch((e) => e);
+    const err = await client.post('/products/search', { a: 1 }).catch((e: unknown) => e) as any;
     expect(err).toBeInstanceOf(EdgeBlockedError);
     expect(err.status).toBe(429);
     expect(err.vendor).toBe('CloudFront');
@@ -291,7 +300,7 @@ describe('ViatorClient', () => {
       .mockResolvedValueOnce(new Response(page, { status: 429, headers: { 'cf-mitigated': 'challenge' } }))
       .mockResolvedValueOnce(jsonRes(429, { code: 'TOO_MANY_REQUESTS' }));
     const client = makeClient(fetchImpl as unknown as typeof fetch);
-    const err = await client.get('/destinations').catch((e) => e);
+    const err = await client.get('/destinations').catch((e: unknown) => e) as any;
     expect(err).not.toBeInstanceOf(EdgeBlockedError);
     expect(err).toBeInstanceOf(McpToolError);
     expect(err.message).toBe(
@@ -302,7 +311,7 @@ describe('ViatorClient', () => {
   it('wraps a network failure in an actionable McpToolError (#788)', async () => {
     const fetchImpl = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
     const client = makeClient(fetchImpl as unknown as typeof fetch);
-    const err = await client.get('/destinations').catch((e) => e);
+    const err = await client.get('/destinations').catch((e: unknown) => e) as any;
     expect(err).toBeInstanceOf(McpToolError);
     expect(err.message).toBe('Viator Partner API request failed: fetch failed.');
   });
@@ -310,7 +319,7 @@ describe('ViatorClient', () => {
   it('maps a network failure on a POST search to the read error, not a write-outcome-unknown (mcp-utils 3.0)', async () => {
     const fetchImpl = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
     const client = makeClient(fetchImpl as unknown as typeof fetch);
-    const err = await client.post('/products/search', { filtering: {} }).catch((e) => e);
+    const err = await client.post('/products/search', { filtering: {} }).catch((e: unknown) => e) as any;
     expect(err).not.toBeInstanceOf(WriteOutcomeUnknownError);
     expect(err.message).toBe('Viator Partner API request failed: fetch failed.');
   });
@@ -357,7 +366,7 @@ describe('ViatorClient', () => {
           }),
       );
       const client = new ViatorClient({ apiKey: 'k', fetchImpl: fetchImpl as unknown as typeof fetch });
-      const pending = client.get('/destinations').catch((e) => e);
+      const pending = client.get('/destinations').catch((e: unknown) => e) as any;
       await vi.advanceTimersByTimeAsync(59_999);
       expect(fetchImpl).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(1);
@@ -375,7 +384,7 @@ describe('ViatorClient', () => {
           }),
       );
       const client = new ViatorClient({ apiKey: 'k', fetchImpl: fetchImpl as unknown as typeof fetch });
-      const pending = client.post('/products/search', { filtering: {} }).catch((e) => e);
+      const pending = client.post('/products/search', { filtering: {} }).catch((e: unknown) => e) as any;
       await vi.advanceTimersByTimeAsync(60_000);
       const err = await pending;
       expect(err).not.toBeInstanceOf(WriteOutcomeUnknownError);
