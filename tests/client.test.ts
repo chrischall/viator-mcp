@@ -81,6 +81,15 @@ describe('ViatorClient', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it('reports the missing key as a no_credential McpToolError with the signup hint', async () => {
+    const client = new ViatorClient({ apiKey: '', fetchImpl: vi.fn() as unknown as typeof fetch });
+    const err = await client.get('/destinations').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(McpToolError);
+    expect((err as McpToolError).message).toBe('VIATOR_API_KEY environment variable is required');
+    expect((err as McpToolError).hint).toMatch(/partnerresources\.viator\.com/);
+    expect((err as McpToolError).kind).toBe('no_credential');
+  });
+
   it('caches identical GETs within the TTL', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(jsonRes(200, { n: 1 }));
     const client = makeClient(fetchImpl as unknown as typeof fetch);
