@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.2.1](https://github.com/chrischall/viator-mcp/compare/v2.2.0...v2.2.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#170](https://github.com/chrischall/viator-mcp/issues/170)) ([e2aa58c](https://github.com/chrischall/viator-mcp/commit/e2aa58c31f4bad662cc597abe2486784a74eaa05))
+* **deps:** bump @chrischall/mcp-utils ([#159](https://github.com/chrischall/viator-mcp/issues/159)) ([777a8fa](https://github.com/chrischall/viator-mcp/commit/777a8fa20a776c3b6a6fe593518c28e4b38218f3))
+* **deps:** bump @chrischall/mcp-utils ([#163](https://github.com/chrischall/viator-mcp/issues/163)) ([a2feea9](https://github.com/chrischall/viator-mcp/commit/a2feea91581f690f0e5eaeb7e364088835f491ae))
+* **deps:** bump cross-spawn ([#169](https://github.com/chrischall/viator-mcp/issues/169)) ([d9e7c60](https://github.com/chrischall/viator-mcp/commit/d9e7c60802359a3faaaf93556ab920b084299874))
+* **deps:** bump the production-dependencies group with 2 updates ([#161](https://github.com/chrischall/viator-mcp/issues/161)) ([4209dbb](https://github.com/chrischall/viator-mcp/commit/4209dbb6bc89994a967f65c67777006085be8edf))
+
 ## [2.2.0](https://github.com/chrischall/viator-mcp/compare/v2.1.10...v2.2.0) (2026-11-04)
 
 
