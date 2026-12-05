@@ -38,7 +38,7 @@ partner id on a rolling 10s window, so the cache is the main defense against an
 agent re-issuing the same search.
 
 The config error is **deferred**: the server boots and lists tools without a
-key; the error surfaces on the first tool call (`requireKey()`).
+key; the error surfaces on the first tool call (mcp-utils `deferredEnv`).
 
 ## Layout
 
@@ -72,8 +72,7 @@ worse than a generic one.
 
 - TDD; tests never hit the network.
 - ESM + NodeNext: relative imports end in `.js`.
-- Version singleton in `src/version.ts` (`x-release-please-version`); never hand-bump —
-  release-please owns versions across package.json/manifest.json/server.json/.claude-plugin.
+- Version singleton in `src/version.ts` (`x-release-please-version`).
 - Never commit secrets; `.env` is gitignored.
 - Compact projections key off documented fields only; on drift, warn to stderr and
   return the raw response media-stripped (never an empty projection, never an
@@ -82,10 +81,7 @@ worse than a generic one.
   client. Sandbox keys need `VIATOR_API_BASE_URL=https://api.sandbox.viator.com/partner`;
   results and quirks (count clamping vs 400s) are recorded in docs/VIATOR-API.md.
 
-## Pull requests & release notes
+## Fleet conventions
 
-Branch + PR, even for solo work. The repo squash-merges and release-please parses the PR title, so it **MUST be a Conventional Commit** (`feat:`/`fix:`/…); apply one release-notes label per PR (`enhancement`, `bug`, `dependencies`, `documentation`, etc.).
-
-**Exception for first-party runtime dependency bumps.** When bumping a package we own in `dependencies` (`@chrischall/mcp-utils`, `@chrischall/realty-core`, `@fetchproxy/server` — anything published from a chrischall-owned repo), label the PR `enhancement` or `bug` instead of `dependencies`, and use the matching Conventional-Commit prefix (`feat:` or `fix:`) instead of `chore:`/`build(deps):`. Those bumps deliver real product fixes or features through us, so they should drive a release-please version bump and show up under Features/Bug Fixes in the release notes — not get hidden under "Dependencies" (which doesn't trigger a release).
-
-**A first-party package that is only a devDependency is the exception to the exception.** A bump there ships nothing to anyone who installs this package, so title it `chore(deps-dev):` and label it `dependencies`. A `fix(deps):` title would cut a release identical to the last one and send every consumer a pointless Dependabot PR (realty-core 0.6.1–0.6.3 were exactly that). The fleet Dependabot config already does this split: `prefix: fix` for runtime, `prefix-development: chore` for dev.
+Versions, release-please, PR titles/labels (incl. first-party dependency bumps), packaging
+and registry limits follow `chrischall/workflows` `docs/fleet-conventions.md`.
