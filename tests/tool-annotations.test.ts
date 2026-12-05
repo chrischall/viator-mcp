@@ -1,88 +1,27 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { registerProductTools } from '../src/tools/products.js';
-import { registerAttractionTools } from '../src/tools/attractions.js';
-import { registerAvailabilityTools } from '../src/tools/availability.js';
-import { registerSearchTools } from '../src/tools/search.js';
-import { registerReferenceTools } from '../src/tools/reference.js';
-import { registerHealthcheckTools } from '../src/tools/health.js';
+import { join } from 'node:path';
+import { annotationProblems, checkManifestRoster } from '@chrischall/mcp-utils/test';
+import { servedTools } from './_registrars.js';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-
-interface Ann {
-  readOnlyHint?: unknown;
-  destructiveHint?: unknown;
-  openWorldHint?: unknown;
-}
-
-/**
- * Reads the REGISTERED config, not a hand-kept list: a recording server
- * captures every registerTool call, so a tool registered through a shared
- * helper (vt_healthcheck) is covered too. (The mcp-utils test harness's
- * listTools() drops annotations, so it cannot be used here.)
- */
-async function servedAnnotations(): Promise<Record<string, Ann | undefined>> {
-  const seen: Record<string, Ann | undefined> = {};
-  const server = {
-    registerTool: (name: string, cfg: { annotations?: Ann }) => {
-      seen[name] = cfg.annotations;
-      return {};
-    },
-  } as never;
-  for (const register of [
-    registerProductTools,
-    registerAttractionTools,
-    registerAvailabilityTools,
-    registerSearchTools,
-    registerReferenceTools,
-    registerHealthcheckTools,
-  ]) {
-    register(server);
-  }
-  return seen;
-}
+const ROOT = join(import.meta.dirname, '..');
 
 describe('tool annotations', () => {
+  it('meet the fleet annotation contract (explicit readOnly/destructive/openWorld, no contradictions)', async () => {
+    expect(annotationProblems(await servedTools())).toEqual([]);
+  });
+
   it('covers the full surface (guards against a registrar being dropped here)', async () => {
-    expect(Object.keys(await servedAnnotations())).toHaveLength(11);
-  });
-
-  it('sets an explicit boolean readOnlyHint on every tool', async () => {
-    const missing = Object.entries(await servedAnnotations())
-      .filter(([, a]) => typeof a?.readOnlyHint !== 'boolean')
-      .map(([name]) => name);
-    expect(missing).toEqual([]);
-  });
-
-  // destructiveHint DEFAULTS TO TRUE when readOnlyHint is false, so a write
-  // that forgets it publishes as destructive and nothing fails.
-  it('sets an explicit boolean destructiveHint on every write', async () => {
-    const undeclared = Object.entries(await servedAnnotations())
-      .filter(([, a]) => a?.readOnlyHint === false && typeof a?.destructiveHint !== 'boolean')
-      .map(([name]) => name);
-    expect(undeclared).toEqual([]);
-  });
-
-  it('never lets a read claim to be destructive', async () => {
-    const contradictory = Object.entries(await servedAnnotations())
-      .filter(([, a]) => a?.readOnlyHint === true && a?.destructiveHint === true)
-      .map(([name]) => name);
-    expect(contradictory).toEqual([]);
+    expect(await servedTools()).toHaveLength(11);
   });
 
   it('marks every tool open-world (each one calls the Viator Partner API)', async () => {
-    const closed = Object.entries(await servedAnnotations())
-      .filter(([, a]) => a?.openWorldHint !== true)
-      .map(([name]) => name);
+    const closed = (await servedTools()).filter((t) => t.annotations?.openWorldHint !== true).map((t) => t.name);
     expect(closed).toEqual([]);
   });
 
   it('is entirely read-only (Basic Access affiliate tier has no write endpoints)', async () => {
-    const writes = Object.entries(await servedAnnotations())
-      .filter(([, a]) => a?.readOnlyHint !== true)
-      .map(([name]) => name);
+    const writes = (await servedTools()).filter((t) => t.annotations?.readOnlyHint !== true).map((t) => t.name);
     expect(writes).toEqual([]);
   });
 });
@@ -100,9 +39,7 @@ describe('install manifests match the served surface', () => {
   ].sort();
 
   it('manifest.json tools[] lists exactly the served tools', async () => {
-    const served = Object.keys(await servedAnnotations()).sort();
-    const listed = (manifest.tools as { name: string }[]).map((t) => t.name).sort();
-    expect(listed).toEqual(served);
+    expect(checkManifestRoster({ root: ROOT, registered: await servedTools() })).toEqual([]);
   });
 
   it('manifest.json, server.json and .mcp.json declare every env var the server reads', () => {
