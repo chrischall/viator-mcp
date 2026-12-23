@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.2.2](https://github.com/chrischall/viator-mcp/compare/v2.2.1...v2.2.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump @chrischall/mcp-utils to 3.17.1 ([#177](https://github.com/chrischall/viator-mcp/issues/177)) ([080c31a](https://github.com/chrischall/viator-mcp/commit/080c31a083af70e5905d0965ad738cad7899cf52))
+* **deps:** bump the MCP SDK to 2.6.0 ([#179](https://github.com/chrischall/viator-mcp/issues/179)) ([88a76c3](https://github.com/chrischall/viator-mcp/commit/88a76c3e3aee1104f2d42c67f13f3745607590a5))
+
 ## [2.2.1](https://github.com/chrischall/viator-mcp/compare/v2.2.0...v2.2.1) (2026-12-19)
 
 
